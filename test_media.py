@@ -105,7 +105,8 @@ class TestMedia(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["legenda"], "depois")
-        self.assertEqual(response.json["foto"], media)
+        self.assertEqual(response.json["foto"], created["foto"])
+        self.assertEqual(self.client.get(created["foto"]).data, b"\x1a\x45\xdf\xa3" + b"\x00" * 8)
         self.assertEqual(response.json["tipo"], "video/webm")
         self.assertEqual(response.json["data"], "2026-01-02")
 
@@ -127,6 +128,51 @@ class TestMedia(unittest.TestCase):
 
         self.assertEqual(unauthorized.status_code, 401)
         self.assertEqual(missing_caption.status_code, 400)
+
+
+class TestMediaPorEndereco(TestMedia):
+    """As listas trazem só o endereço; o arquivo vem em uma rota própria."""
+
+    def _headers(self):
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def test_galeria_devolve_endereco_e_arquivo(self):
+        bruto = b"\x1a\x45\xdf\xa3" + b"\x01" * 50
+        criado = self.client.post(f"/api/jabutis/{self.jabuti_id}/fotos",
+                                  json={"foto": data_url("video/webm", bruto)}, headers=self._headers()).json
+        self.assertEqual(criado["foto"], f"/api/fotos/{criado['id']}/arquivo")
+        lista = self.client.get(f"/api/jabutis/{self.jabuti_id}/fotos").json
+        self.assertNotIn("base64", str(lista))
+        arq = self.client.get(lista[0]["foto"])
+        self.assertEqual(arq.status_code, 200)
+        self.assertEqual(arq.mimetype, "video/webm")
+        self.assertEqual(arq.data, bruto)
+        parte = self.client.get(lista[0]["foto"], headers={"Range": "bytes=0-3"})
+        self.assertEqual(parte.status_code, 206)
+        self.assertEqual(parte.data, bruto[:4])
+
+    def test_jabuti_e_registro_sem_base64_no_json(self):
+        foto = data_url("image/jpeg", b"\xff\xd8\xff" + b"\x02" * 20)
+        self.client.patch(f"/api/jabutis/{self.jabuti_id}", json={"foto": foto}, headers=self._headers())
+        self.client.post(f"/api/jabutis/{self.jabuti_id}/registros", json={"foto": foto}, headers=self._headers())
+        j = self.client.get(f"/api/jabutis/{self.jabuti_id}").json
+        self.assertNotIn("base64", str(j))
+        self.assertTrue(j["foto"].startswith(f"/api/jabutis/{self.jabuti_id}/foto?v="))
+        self.assertEqual(self.client.get(j["foto"]).data, b"\xff\xd8\xff" + b"\x02" * 20)
+        rf = j["registros"][0]["foto"]
+        self.assertEqual(self.client.get(rf).mimetype, "image/jpeg")
+        self.assertNotIn("base64", str(self.client.get("/api/jabutis").json))
+
+    def test_trocar_foto_muda_o_endereco(self):
+        f1 = data_url("image/jpeg", b"\xff\xd8\xff" + b"\x03" * 5)
+        a = self.client.patch(f"/api/jabutis/{self.jabuti_id}", json={"foto": f1}, headers=self._headers()).json["foto"]
+        b = self.client.patch(f"/api/jabutis/{self.jabuti_id}", json={"foto": f1}, headers=self._headers()).json["foto"]
+        self.assertNotEqual(a, b)
+
+    def test_sem_midia_da_404_e_foto_nula(self):
+        j = self.client.get(f"/api/jabutis/{self.jabuti_id}").json
+        self.assertIsNone(j["foto"])
+        self.assertEqual(self.client.get(f"/api/jabutis/{self.jabuti_id}/foto").status_code, 404)
 
 
 if __name__ == "__main__":

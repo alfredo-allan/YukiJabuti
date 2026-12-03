@@ -54,15 +54,22 @@ no cabeçalho `Authorization: Bearer ...`.
 | PATCH | /api/fotos/:id | altera somente a descrição (`legenda` ou `caption`) |
 | DELETE | /api/registros/:id | apaga um registro |
 | DELETE | /api/fotos/:id | apaga uma mídia da galeria |
+| GET | /api/jabutis/:id/foto | arquivo da foto da carteirinha |
+| GET | /api/registros/:id/foto | arquivo da foto/vídeo de um registro |
+| GET | /api/fotos/:id/arquivo | arquivo de uma mídia da galeria (aceita `Range`, para vídeo) |
 
 POST, PATCH e DELETE pedem o token da tutora (sem ele: 401).
 
 `especie`: `piranga` (padrão), `tinga` ou `outra`. Os campos `foto` aceitam data URLs
-JPEG, PNG, GIF e WebP de até **20 MB decodificados**. A galeria e `Registro.foto`
-também aceitam vídeos MP4, WebM e MOV (`video/quicktime`) de até **100 MB decodificados**.
+JPEG, PNG, GIF e WebP de até **8 MB decodificados**. A galeria e `Registro.foto`
+também aceitam vídeos MP4, WebM e MOV (`video/quicktime`) de até **30 MB decodificados**.
 O MIME declarado precisa corresponder à assinatura do arquivo; base64 inválido e conteúdo
-malformado são rejeitados. As respostas mantêm `foto` e acrescentam `foto_tipo`; itens
-da galeria usam `tipo` (também exposto como `media_type`).
+malformado são rejeitados.
+
+**Nas respostas, `foto` é o endereço do arquivo** (ex.: `/api/fotos/12/arquivo`), nunca o
+base64. O front junta esse caminho com `NEXT_PUBLIC_API_URL`. Assim as listas ficam leves e
+cada foto ou vídeo só é baixado quando aparece na tela. `foto_tipo` (ou `tipo` na galeria)
+diz se é imagem ou vídeo; `foto: null` quando não há mídia.
 
 ## Deploy no PythonAnywhere
 
@@ -75,6 +82,6 @@ da galeria usam `tipo` (também exposto como `media_type`).
 
 O startup chama `create_all()` e aplica apenas `ALTER TABLE` para colunas novas (`foto_tipo`
 e os campos de mídia de `Registro`); não apaga nem recria o banco existente. A tabela de
-galeria é criada automaticamente. O limite HTTP é 140 MiB para acomodar a expansão base64
-de um vídeo de 100 MB e o JSON. Em PythonAnywhere, confirme também que o proxy/web app
+galeria é criada automaticamente. O limite HTTP é 45 MiB para acomodar a expansão base64
+de um vídeo de 30 MB e o JSON. Em PythonAnywhere, confirme também que o proxy/web app
 aceita esse request; o Flask responderá HTTP 413 quando o limite for excedido.

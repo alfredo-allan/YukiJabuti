@@ -39,7 +39,7 @@ def _migrar_schema():
     """Adds columns introduced after the initial SQLite schema without resetting data."""
     inspector = inspect(db.engine)
     additions = {
-        "jabuti": {"foto_tipo": "VARCHAR(30)"},
+        "jabuti": {"foto_tipo": "VARCHAR(30)", "foto_versao": "INTEGER DEFAULT 0"},
         "registro": {"foto": "TEXT", "foto_tipo": "VARCHAR(30)"},
     }
     for table, columns in additions.items():
@@ -49,6 +49,12 @@ def _migrar_schema():
                 db.session.execute(text(
                     f'ALTER TABLE "{table}" ADD COLUMN "{name}" {definition}'
                 ))
+    # Registros antigos têm a mídia mas não o tipo: o tipo é o que diz se há arquivo.
+    for table in ("jabuti", "registro"):
+        db.session.execute(text(
+            f"UPDATE \"{table}\" SET foto_tipo = lower(substr(foto, 6, instr(foto, ';') - 6)) "
+            "WHERE foto IS NOT NULL AND foto != '' AND foto_tipo IS NULL AND instr(foto, ';') > 6"
+        ))
     db.session.commit()
 
 

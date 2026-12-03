@@ -6,7 +6,7 @@ import time
 from datetime import date
 from functools import wraps
 
-from flask import Blueprint, abort, current_app, jsonify, request
+from flask import Blueprint, Response, abort, current_app, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 from models import Ajuste, Jabuti, PetFoto, Registro, db
@@ -181,6 +181,7 @@ def _aplicar(j, dados, novo=False):
         j.microchip = _texto(dados["microchip"], 40)
     if "foto" in dados:
         j.foto, j.foto_tipo = _validar_midia(dados["foto"], allow_video=False)
+        j.foto_versao = (j.foto_versao or 0) + 1
 
 
 # ---------- rotas ----------
@@ -333,6 +334,39 @@ def adicionar_foto(jid):
     db.session.add(registro)
     db.session.commit()
     return jsonify(registro.to_dict()), 201
+
+
+# ---------- arquivos de mídia ----------
+def _enviar_midia(data_url, tipo, imutavel=True):
+    """Devolve a mídia como arquivo de verdade (com suporte a Range, necessário para vídeo)."""
+    if not data_url:
+        abort(404, "Mídia não encontrada.")
+    try:
+        bruto = base64.b64decode(data_url.split(",", 1)[1])
+    except (IndexError, binascii.Error, ValueError):
+        abort(404, "Mídia não encontrada.")
+    resp = Response(bruto, mimetype=tipo or "application/octet-stream")
+    # O endereço muda quando a mídia muda (?v= ou id novo), então dá para guardar em cache
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable" if imutavel else "public, max-age=300"
+    return resp.make_conditional(request, accept_ranges=True, complete_length=len(bruto))
+
+
+@api.get("/jabutis/<int:jid>/foto")
+def arquivo_jabuti(jid):
+    j = db.get_or_404(Jabuti, jid, description="Jabuti não encontrado.")
+    return _enviar_midia(j.foto, j.foto_tipo, imutavel="v" in request.args)
+
+
+@api.get("/registros/<int:rid>/foto")
+def arquivo_registro(rid):
+    r = db.get_or_404(Registro, rid, description="Registro não encontrado.")
+    return _enviar_midia(r.foto, r.foto_tipo)
+
+
+@api.get("/fotos/<int:foto_id>/arquivo")
+def arquivo_galeria(foto_id):
+    f = db.get_or_404(PetFoto, foto_id, description="Mídia não encontrada.")
+    return _enviar_midia(f.foto, f.tipo)
 
 
 @api.delete("/registros/<int:rid>")
