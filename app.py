@@ -41,8 +41,11 @@ def _migrar_schema():
     additions = {
         "jabuti": {"foto_tipo": "VARCHAR(30)", "foto_versao": "INTEGER DEFAULT 0"},
         "registro": {"foto": "TEXT", "foto_tipo": "VARCHAR(30)"},
+        "pet_foto": {"tipo": "VARCHAR(30)"},
     }
     for table, columns in additions.items():
+        if not inspector.has_table(table):
+            continue
         existing = {column["name"] for column in inspector.get_columns(table)}
         for name, definition in columns.items():
             if name not in existing:
@@ -54,6 +57,17 @@ def _migrar_schema():
         db.session.execute(text(
             f"UPDATE \"{table}\" SET foto_tipo = lower(substr(foto, 6, instr(foto, ';') - 6)) "
             "WHERE foto IS NOT NULL AND foto != '' AND foto_tipo IS NULL AND instr(foto, ';') > 6"
+        ))
+    if inspector.has_table("pet_foto"):
+        foto_columns = {column["name"] for column in inspector.get_columns("pet_foto")}
+        tipo_anterior = "NULLIF(foto_tipo, '')" if "foto_tipo" in foto_columns else "NULL"
+        db.session.execute(text(
+            "UPDATE pet_foto SET tipo = COALESCE("
+            f"{tipo_anterior}, "
+            "CASE WHEN foto IS NOT NULL AND substr(foto, 1, 5) = 'data:' "
+            "AND instr(foto, ';') > 6 "
+            "THEN lower(substr(foto, 6, instr(foto, ';') - 6)) END, "
+            "'image/jpeg') WHERE tipo IS NULL OR tipo = ''"
         ))
     db.session.commit()
 

@@ -1,5 +1,6 @@
 import base64
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -173,6 +174,84 @@ class TestMediaPorEndereco(TestMedia):
         j = self.client.get(f"/api/jabutis/{self.jabuti_id}").json
         self.assertIsNone(j["foto"])
         self.assertEqual(self.client.get(f"/api/jabutis/{self.jabuti_id}/foto").status_code, 404)
+
+
+class TestMigracaoSchemaGaleria(unittest.TestCase):
+    def setUp(self):
+        self.db_file = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self.db_file.close()
+        media = data_url("image/png", b"\x89PNG\r\n\x1a\nlegacy")
+
+        with sqlite3.connect(self.db_file.name) as connection:
+            connection.executescript("""
+                CREATE TABLE jabuti (
+                    id INTEGER PRIMARY KEY,
+                    nome VARCHAR(60) NOT NULL,
+                    especie VARCHAR(20) NOT NULL,
+                    sexo VARCHAR(20),
+                    nascimento DATE,
+                    chegada DATE,
+                    tutor VARCHAR(60),
+                    microchip VARCHAR(40),
+                    foto TEXT,
+                    foto_tipo VARCHAR(30),
+                    foto_versao INTEGER,
+                    criado_em DATE
+                );
+                CREATE TABLE pet_foto (
+                    id INTEGER PRIMARY KEY,
+                    jabuti_id INTEGER NOT NULL,
+                    foto TEXT NOT NULL,
+                    foto_tipo VARCHAR(30),
+                    legenda VARCHAR(200),
+                    data DATE NOT NULL
+                );
+            """)
+            connection.execute(
+                "INSERT INTO jabuti (id, nome, especie) VALUES (1, 'Yuki', 'piranga')"
+            )
+            connection.execute(
+                "INSERT INTO pet_foto (id, jabuti_id, foto, foto_tipo, legenda, data) "
+                "VALUES (7, 1, ?, 'image/png', 'legada', '2025-11-03')",
+                (media,),
+            )
+            connection.executemany(
+                "INSERT INTO pet_foto (id, jabuti_id, foto, legenda, data) "
+                "VALUES (?, 1, ?, ?, '2025-11-03')",
+                [
+                    (8, data_url("image/webp", b"webp"), "tipo inferido"),
+                    (9, "legacy-media", "tipo padrão"),
+                ],
+            )
+
+        class LegacyConfig(Config):
+            SECRET_KEY = "test-secret"
+            TESTING = True
+        LegacyConfig.SQLALCHEMY_DATABASE_URI = f"sqlite:///{self.db_file.name}"
+
+        self.app = create_app(LegacyConfig)
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+        with self.app.app_context():
+            db.drop_all()
+        os.unlink(self.db_file.name)
+
+    def test_migrates_gallery_type_and_preserves_legacy_media(self):
+        response = self.client.get("/api/jabutis/1/fotos")
+
+        self.assertEqual(response.status_code, 200)
+        fotos = {foto["id"]: foto for foto in response.json}
+        self.assertEqual(set(fotos), {7, 8, 9})
+        self.assertEqual(fotos[7]["tipo"], "image/png")
+        self.assertEqual(fotos[8]["tipo"], "image/webp")
+        self.assertEqual(fotos[9]["tipo"], "image/jpeg")
+        self.assertEqual(fotos[7]["legenda"], "legada")
+        self.assertEqual(fotos[7]["data"], "2025-11-03")
+
+        media_response = self.client.get(fotos[7]["foto"])
+        self.assertEqual(media_response.status_code, 200)
+        self.assertEqual(media_response.data, b"\x89PNG\r\n\x1a\nlegacy")
 
 
 if __name__ == "__main__":

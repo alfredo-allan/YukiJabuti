@@ -80,8 +80,10 @@ diz se é imagem ou vídeo; `foto: null` quando não há mídia.
 5. Cole o conteúdo de `wsgi_pythonanywhere.py` no arquivo WSGI, ajustando usuário e domínio da Vercel
 6. **Reload** e teste `https://SEUUSUARIO.pythonanywhere.com/api/saude`
 
-O startup chama `create_all()` e aplica apenas `ALTER TABLE` para colunas novas (`foto_tipo`
-e os campos de mídia de `Registro`); não apaga nem recria o banco existente. A tabela de
-galeria é criada automaticamente. O limite HTTP é 45 MiB para acomodar a expansão base64
-de um vídeo de 30 MB e o JSON. Em PythonAnywhere, confirme também que o proxy/web app
-aceita esse request; o Flask responderá HTTP 413 quando o limite for excedido.
+O startup chama `create_all()` e aplica apenas `ALTER TABLE` para colunas novas (`foto_tipo`,
+os campos de mídia de `Registro` e `tipo` da galeria); não apaga nem recria o banco existente.
+Para linhas antigas da galeria, `tipo` é recuperado de `foto_tipo` ou do prefixo da data URL,
+usando `image/jpeg` apenas como fallback. A tabela de galeria é criada automaticamente.
+O limite HTTP é 45 MiB para acomodar a expansão base64 de um vídeo de 30 MB e o JSON.
+Em PythonAnywhere, confirme também que o proxy/web app aceita esse request; o Flask
+responderá HTTP 413 quando o limite for excedido.
