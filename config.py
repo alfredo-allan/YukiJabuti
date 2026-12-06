@@ -18,11 +18,11 @@ class Config:
     # Opcional: senha de resgate do adulto, se ela esquecer a dela
     EDITOR_SENHA = os.environ.get("EDITOR_SENHA")
     TOKEN_VALIDADE_S = 180 * 24 * 3600  # 6 meses logada no aparelho
-    # Limites pensados para o plano gratuito do PythonAnywhere (512 MB de disco no total).
-    MAX_FOTO_BYTES = 8 * 1024 * 1024
-    MAX_VIDEO_BYTES = 30 * 1024 * 1024
-    # Base64 aumenta ~1/3; sobra espaço para o resto do JSON.
-    MAX_CONTENT_LENGTH = 45 * 1024 * 1024
+    # Limites por arquivo; o plano gratuito do PythonAnywhere tem 512 MB de disco compartilhado.
+    MAX_FOTO_BYTES = 20 * 1024 * 1024
+    MAX_VIDEO_BYTES = 100 * 1024 * 1024
+    # 100 MiB em base64 ocupa ~133.34 MiB; o restante acomoda JSON e data URL.
+    MAX_CONTENT_LENGTH = 140 * 1024 * 1024
 
     ESPECIES = ("piranga", "tinga", "outra")
     ESPECIE_PADRAO = "piranga"

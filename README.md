@@ -61,8 +61,8 @@ no cabeçalho `Authorization: Bearer ...`.
 POST, PATCH e DELETE pedem o token da tutora (sem ele: 401).
 
 `especie`: `piranga` (padrão), `tinga` ou `outra`. Os campos `foto` aceitam data URLs
-JPEG, PNG, GIF e WebP de até **8 MB decodificados**. A galeria e `Registro.foto`
-também aceitam vídeos MP4, WebM e MOV (`video/quicktime`) de até **30 MB decodificados**.
+JPEG, PNG, GIF e WebP de até **20 MiB decodificados**. A galeria e `Registro.foto`
+também aceitam vídeos MP4, WebM e MOV (`video/quicktime`) de até **100 MiB decodificados**.
 O MIME declarado precisa corresponder à assinatura do arquivo; base64 inválido e conteúdo
 malformado são rejeitados.
 
@@ -85,6 +85,11 @@ O startup chama `create_all()` e aplica apenas `ALTER TABLE` para colunas novas 
 os campos de mídia de `Registro` e `tipo` da galeria); não apaga nem recria o banco existente.
 Para linhas antigas da galeria, `tipo` é recuperado de `foto_tipo` ou do prefixo da data URL,
 usando `image/jpeg` apenas como fallback. A tabela de galeria é criada automaticamente.
-O limite HTTP é 45 MiB para acomodar a expansão base64 de um vídeo de 30 MB e o JSON.
-Em PythonAnywhere, confirme também que o proxy/web app aceita esse request; o Flask
-responderá HTTP 413 quando o limite for excedido.
+O limite HTTP do Flask é 140 MiB: 100 MiB de vídeo viram cerca de 133,34 MiB em base64,
+com espaço adicional para data URL e JSON. O plano gratuito do PythonAnywhere oferece
+512 MB de disco compartilhado; cada mídia ocupa aproximadamente 4/3 do tamanho original
+no SQLite, então vídeos grandes podem consumir rapidamente a cota total. O limite do Flask
+não altera o limite do proxy do PythonAnywhere: confirme que o serviço aceita requests de
+pelo menos 140 MiB antes de depender desses uploads em produção. Se o proxy rejeitar antes
+de chegar ao Flask, será necessário reduzir o limite ou usar uma hospedagem que aceite
+requests maiores. O Flask responderá HTTP 413 quando seu próprio limite for excedido.

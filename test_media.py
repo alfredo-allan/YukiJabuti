@@ -18,6 +18,21 @@ def data_url(mime, payload):
     return f"data:{mime};base64,{encoded}"
 
 
+class TestLimitesUpload(unittest.TestCase):
+    def test_limites_e_request_max_cobrem_video_com_expansao_base64(self):
+        self.assertEqual(Config.MAX_FOTO_BYTES, 20 * 1024 * 1024)
+        self.assertEqual(Config.MAX_VIDEO_BYTES, 100 * 1024 * 1024)
+        self.assertEqual(Config.MAX_CONTENT_LENGTH, 140 * 1024 * 1024)
+
+        base64_bytes = 4 * ((Config.MAX_VIDEO_BYTES + 2) // 3)
+        data_url_prefix_bytes = len("data:video/mp4;base64,")
+        json_allowance_bytes = 1024 * 1024
+        self.assertLessEqual(
+            base64_bytes + data_url_prefix_bytes + json_allowance_bytes,
+            Config.MAX_CONTENT_LENGTH,
+        )
+
+
 class TestMedia(unittest.TestCase):
     def setUp(self):
         self.db_file = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
