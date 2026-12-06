@@ -68,8 +68,9 @@ malformado são rejeitados.
 
 **Nas respostas, `foto` é o endereço do arquivo** (ex.: `/api/fotos/12/arquivo`), nunca o
 base64. O front junta esse caminho com `NEXT_PUBLIC_API_URL`. Assim as listas ficam leves e
-cada foto ou vídeo só é baixado quando aparece na tela. `foto_tipo` (ou `tipo` na galeria)
-diz se é imagem ou vídeo; `foto: null` quando não há mídia.
+cada foto ou vídeo só é baixado quando aparece na tela. A lista de jabutis calcula totais e
+medidas atuais em lote, sem buscar os registros separadamente para cada jabuti. `foto_tipo`
+(ou `tipo` na galeria) diz se é imagem ou vídeo; `foto: null` quando não há mídia.
 
 ## Deploy no PythonAnywhere
 

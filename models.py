@@ -45,10 +45,18 @@ class Jabuti(db.Model):
     def codigo(self):
         return f"JB-{self.id:04d}"
 
-    def to_dict(self, com_registros=False):
-        medidas = [r for r in self.registros if r.peso_g is not None or r.comprimento_cm is not None]
-        peso = next((r.peso_g for r in reversed(self.registros) if r.peso_g is not None), None)
-        tam = next((r.comprimento_cm for r in reversed(self.registros) if r.comprimento_cm is not None), None)
+    def to_dict(self, com_registros=False, resumo=None):
+        if resumo is None:
+            medidas = [r for r in self.registros if r.peso_g is not None or r.comprimento_cm is not None]
+            peso = next((r.peso_g for r in reversed(self.registros) if r.peso_g is not None), None)
+            tam = next((r.comprimento_cm for r in reversed(self.registros) if r.comprimento_cm is not None), None)
+            total_registros = len(self.registros)
+            total_medidas = len(medidas)
+        else:
+            peso = resumo["peso_atual_g"]
+            tam = resumo["tamanho_atual_cm"]
+            total_registros = resumo["total_registros"]
+            total_medidas = resumo["total_medidas"]
         d = {
             "id": self.id,
             "codigo": self.codigo,
@@ -62,8 +70,8 @@ class Jabuti(db.Model):
             "foto": _media_url(f"/jabutis/{self.id}/foto", self.foto_tipo, self.foto_versao or 1),
             "foto_tipo": self.foto_tipo,
             "criado_em": _iso(self.criado_em),
-            "total_registros": len(self.registros),
-            "total_medidas": len(medidas),
+            "total_registros": total_registros,
+            "total_medidas": total_medidas,
             "peso_atual_g": peso,
             "tamanho_atual_cm": tam,
         }

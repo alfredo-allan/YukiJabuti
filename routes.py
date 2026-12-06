@@ -246,7 +246,31 @@ def config():
 
 @api.get("/jabutis")
 def listar():
-    return jsonify([j.to_dict() for j in Jabuti.query.order_by(Jabuti.id).all()])
+    jabutis = Jabuti.query.order_by(Jabuti.id).all()
+    resumos = {
+        j.id: {
+            "total_registros": 0,
+            "total_medidas": 0,
+            "peso_atual_g": None,
+            "tamanho_atual_cm": None,
+        }
+        for j in jabutis
+    }
+    registros = db.session.query(
+        Registro.jabuti_id, Registro.peso_g, Registro.comprimento_cm
+    ).order_by(Registro.data, Registro.id)
+    for jabuti_id, peso, tamanho in registros:
+        resumo = resumos.get(jabuti_id)
+        if resumo is None:
+            continue
+        resumo["total_registros"] += 1
+        if peso is not None or tamanho is not None:
+            resumo["total_medidas"] += 1
+        if peso is not None:
+            resumo["peso_atual_g"] = peso
+        if tamanho is not None:
+            resumo["tamanho_atual_cm"] = tamanho
+    return jsonify([j.to_dict(resumo=resumos[j.id]) for j in jabutis])
 
 
 @api.post("/jabutis")

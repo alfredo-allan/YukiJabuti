@@ -4,6 +4,8 @@ import sqlite3
 import tempfile
 import unittest
 
+from sqlalchemy import event
+
 os.environ.setdefault("SECRET_KEY", "test-secret")
 
 from app import create_app
@@ -169,6 +171,45 @@ class TestMediaPorEndereco(TestMedia):
         a = self.client.patch(f"/api/jabutis/{self.jabuti_id}", json={"foto": f1}, headers=self._headers()).json["foto"]
         b = self.client.patch(f"/api/jabutis/{self.jabuti_id}", json={"foto": f1}, headers=self._headers()).json["foto"]
         self.assertNotEqual(a, b)
+
+    def test_lista_jabutis_calcula_resumos_com_uma_consulta_em_lote(self):
+        headers = self._headers()
+        self.client.post(
+            f"/api/jabutis/{self.jabuti_id}/registros",
+            json={"data": "2024-01-01", "peso_g": 10, "comprimento_cm": 5},
+            headers=headers,
+        )
+        self.client.post(
+            f"/api/jabutis/{self.jabuti_id}/registros",
+            json={"data": "2024-02-01", "peso_g": 11},
+            headers=headers,
+        )
+        sem_registros = self.client.post(
+            "/api/jabutis", json={"nome": "Sem registros"}, headers=headers
+        ).json["id"]
+
+        consultas_registros = []
+
+        def capturar_consulta_registros(conn, cursor, statement, params, context, executemany):
+            if "from registro" in statement.lower():
+                consultas_registros.append(statement)
+
+        with self.app.app_context():
+            event.listen(db.engine, "before_cursor_execute", capturar_consulta_registros)
+            try:
+                resposta = self.client.get("/api/jabutis")
+            finally:
+                event.remove(db.engine, "before_cursor_execute", capturar_consulta_registros)
+
+        self.assertEqual(len(consultas_registros), 1)
+        dados = {jabuti["id"]: jabuti for jabuti in resposta.json}
+        self.assertEqual(dados[self.jabuti_id]["total_registros"], 2)
+        self.assertEqual(dados[self.jabuti_id]["total_medidas"], 2)
+        self.assertEqual(dados[self.jabuti_id]["peso_atual_g"], 11)
+        self.assertEqual(dados[self.jabuti_id]["tamanho_atual_cm"], 5)
+        self.assertEqual(dados[sem_registros]["total_registros"], 0)
+        self.assertEqual(dados[sem_registros]["total_medidas"], 0)
+        self.assertIsNone(dados[sem_registros]["peso_atual_g"])
 
     def test_sem_midia_da_404_e_foto_nula(self):
         j = self.client.get(f"/api/jabutis/{self.jabuti_id}").json
